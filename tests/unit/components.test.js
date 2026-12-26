@@ -1,4 +1,5 @@
 import { createRoot, createClient, fakeInteraction, sleep, tick, waitFor } from './helpers.js';
+import { ComponentType, InteractionCollector, InteractionType } from 'discord.js';
 import { describe, it, before, after, beforeEach, afterEach } from 'node:test';
 import { Component } from '../../build/index.js';
 import assert from 'node:assert/strict';
@@ -11,6 +12,7 @@ describe('components', () => {
     root.write('components/1-specific.js', `export default framework.Component({ type: 'Button', customId: /^ticket:(\\d+)$/g, execute: (c, i, match) => calls.push(['regex', match[1]]) });`);
     root.write('components/2-catchall.js', `export default framework.Component({ type: 'Button', customId: /^ticket:/, execute: () => calls.push(['catchall']) });`);
     root.write('components/modal.js', `export default framework.Component({ type: 'ModalSubmit', customId: 'ticket:new', guildOnly: false, execute: () => calls.push(['modal']) });`);
+    root.write('components/menu.js', `export default framework.Component({ type: ['Button', 'MenuActionItem'], customId: /^menu:/, execute: (c, i) => calls.push(['menu', i.customId]) });`);
     root.write('components/fails.js', `export default framework.Component({ type: 'Button', customId: 'fails', execute: () => { throw new Error('component failed'); } });`);
     root.write('components/limited.js', `export default framework.Component({ type: 'Button', customId: 'limited', cooldown: 60000, execute: () => calls.push(['limited']) });`);
   });
@@ -34,6 +36,19 @@ describe('components', () => {
     await run(client, 'button', 'ticket:abc');
     await run(client, 'modal', 'ticket:new');
     assert.deepEqual(calls, [['exact'], ['regex', '42'], ['regex', '42'], ['catchall'], ['modal']]);
+  });
+
+  it('runs components for items picked in an overflow menu', async () => {
+    const client = createClient(root.rootDir);
+    await client.init();
+    const events = [];
+    client.on('menuActionItemInteraction', (interaction) => events.push(interaction.customId));
+
+    await run(client, 'menuItem', 'menu:warn');
+    await run(client, 'button', 'menu:ban');
+    await run(client, 'menuItem', 'ticket:42');
+    assert.deepEqual(calls, [['menu', 'menu:warn'], ['menu', 'menu:ban']]);
+    assert.deepEqual(events, ['menu:warn', 'ticket:42']);
   });
 
   it('keeps RegExp priority in file order after a reload', async () => {
@@ -259,5 +274,43 @@ describe('component idle timeouts & multiple types', () => {
 
     const client = createClient(root.rootDir);
     assert.throws(() => client.componentsModule.trackIdle('m1', fakeInteraction('button'), { timeout: -1, onIdle() {} }), (error) => error.code === 'InvalidType');
+  });
+
+  it('calls onExpired only for what no component or live collector handles', async () => {
+    const expired = [];
+    const client = createClient(root.rootDir, { hooks: { onExpired: (interaction) => { expired.push(interaction.name); } } });
+    await client.init();
+    const collected = [];
+    const collector = new InteractionCollector(client, { message: { id: 'live', channelId: 'c1', guildId: 'g1' } });
+    collector.on('collect', (interaction) => collected.push(interaction.name));
+
+    const press = async (name, messageId, overrides) => {
+      const message = { id: messageId, interactionMetadata: null };
+      client.emit('interactionCreate', fakeInteraction('button', {
+        name, id: name, type: InteractionType.MessageComponent, componentType: ComponentType.Button,
+        customId: 'no-such-component', channelId: 'c1', guildId: 'g1', message, ...overrides,
+      }));
+      await tick();
+      await tick();
+    };
+    await press('live', 'live');
+    await press('old', 'old');
+    await press('answered', 'old', { replied: true });
+    assert.deepEqual(collected, ['live']);
+    assert.deepEqual(expired, ['old']);
+
+    collector.stop();
+    await press('ended', 'live');
+    assert.deepEqual(expired, ['old', 'ended']);
+  });
+
+  it('reports errors from onExpired', async () => {
+    const client = createClient(root.rootDir, { hooks: { onExpired: async () => { throw new Error('hook failed'); } } });
+    const errors = [];
+    client.on('error', (error) => errors.push(error.message));
+    client.emit('interactionCreate', fakeInteraction('button', { customId: 'no-such-component' }));
+    await tick();
+    await tick();
+    assert.deepEqual(errors, ['hook failed']);
   });
 });

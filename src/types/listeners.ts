@@ -2,13 +2,14 @@ import { ClientEvents } from 'discord.js';
 
 
 export interface ListenerOptions<T extends keyof ClientEvents = keyof ClientEvents> {
-  /** Name of the Listener */
+  /** The client event to listen for */
   name: T;
-  /** Whether to execute only once */
+  /** Tells listeners for the same event apart. Only one of them can go without it */
+  id?: string;
+  /** Whether to run only the first time */
   once?: boolean;
-  /** Whether the Listener is disabled */
+  /** Whether to skip loading it */
   disabled?: boolean;
-  /** Handles the execution of the Listener */
   execute: (...args: ClientEvents[T]) => unknown;
 }
 

@@ -32,48 +32,48 @@ type OnlyIncludes<T, Allowed> = T extends readonly (infer U)[] ? ([U] extends [A
 
 
 export interface BaseCommandOptions {
-  /** The Name of the Command */
+  /** What the command is called. Spaces become dashes, except in context menu commands */
   name: string;
-  /** The Description of the Command */
   description: string;
-  /** The Type of the Command */
   commandType: CommandType;
-  /** The Cooldown of the Command (in MS) */
+  /** How long (in ms) a user has to wait before using it again */
   cooldown?: number;
-  /** Permissions required by the User to use this Command */
+  /** Permissions the user needs. Discord checks these for slash and context menu commands */
   memberPermissions?: PermissionResolvable;
-  /** Permissions required by the Application Client to execute this Command */
+  /** Permissions the bot needs to run it */
   clientPermissions?: PermissionResolvable;
-  /** Whether this command is Disabled */
+  /** Whether to skip loading it */
   disabled?: boolean;
-  /** The Category of the Command (defaults to its folder name) */
+  /** Groups commands, e.g. for a help command (defaults to its folder name) */
   category?: string;
 }
 
 interface BaseAppCommandOptions<C extends CommandContextsInput, I extends IntegrationTypesInput> extends BaseCommandOptions {
   /**
-   * Where this Application Command can be registered (defaults to `default`)
-   * - `default` - In both Guild & Global Commands
-   * - `guild` - In only Guild Commands
-   * - `global` - In only Global Commands
+   * Where it is registered (defaults to `default`)
+   * - `default` - As both a guild and a global command
+   * - `guild` - Only as a guild command
+   * - `global` - Only as a global command
    */
   commandScope?: CommandScope;
   /**
-   * Where this Application Command can be used (defaults to `['Guild']`)
-   * - `Guild` | `(0)` - In Guilds
-   * - `BotDM` | `(1)` - In Application DMs
-   * - `PrivateChannel` | `(2)` - In Other's DMs & Group DMs
+   * Where it can be used (defaults to `['Guild']`)
+   * - `Guild` or `0` - In servers
+   * - `BotDM` or `1` - In DMs with the bot
+   * - `PrivateChannel` or `2` - In group DMs and DMs with other people
    */
   commandContexts?: C;
   /**
-   * Where this Application Command can be integrated (defaults to `['GuildInstall']`)
-   * - `GuildInstall` | `(0)` - App is installable to servers
-   * - `UserInstall` | `(1)` - App is installable to users
+   * Who can have it (defaults to `['GuildInstall']`)
+   * - `GuildInstall` or `0` - Servers that added the bot
+   * - `UserInstall` or `1` - Users that added the bot to their account
    */
   integrationTypes?: I;
-  /** The Name Localizations of the Command */
+  /** Whether it is age-restricted, so Discord only shows it in age-restricted channels (defaults to `false`) */
+  nsfw?: boolean;
+  /** The name in other languages */
   nameLocalizations?: LocalizationMap;
-  /** The Description Localizations of the Command */
+  /** The description in other languages */
   descriptionLocalizations?: LocalizationMap;
 }
 
@@ -87,16 +87,16 @@ type InferMessage<C extends MessageCommandContextsInput> = (C extends readonly M
 
 export interface MessageCommandOptions<C extends MessageCommandContextsInput = MessageCommandContextsInput> extends BaseCommandOptions {
   commandType: 'Message';
-  /** The Aliases of the Command */
+  /** Other names it can be used with */
   aliases?: string[];
-  /** The Usage of the Command */
+  /** How to use it, e.g. for a help command */
   usage?: string;
-  /** Whether the command is Developer Only */
+  /** Whether only the client's `developers` can use it */
   devOnly?: boolean;
   /**
-   * Where this Message Command can be used (defaults to `['Guild']`)
-   * - `BotDM` - In Application DMs
-   * - `Guild` - In Guilds
+   * Where it can be used (defaults to `['Guild']`)
+   * - `Guild` - In servers
+   * - `BotDM` - In DMs with the bot
    */
   contexts?: C;
   /** Keep `"quoted text"` together as one argument (defaults to `false`) */
@@ -118,8 +118,9 @@ export type SlashCommandHandler<C extends CommandContextsInput = CommandContexts
 
 export interface BaseSlashCommandOptions<C extends CommandContextsInput, I extends IntegrationTypesInput> extends BaseAppCommandOptions<C, I> {
   commandType: 'Slash';
-  /** The Application Command Options of this Command */
+  /** The options and subcommands, as a builder function or an array */
   options?: SlashOptionsInput;
+  /** Answers autocomplete for options that no autocompleter handles */
   autocomplete?: (client: RegisteredClient, interaction: AutocompleteInteraction<AppCommandCacheType<C, I>>) => unknown;
 }
 
@@ -138,16 +139,18 @@ export type SlashCommandOptions<C extends CommandContextsInput = CommandContexts
 );
 
 
-export interface ContextMessageCommandOptions<C extends CommandContextsInput = CommandContextsInput, I extends IntegrationTypesInput = IntegrationTypesInput> extends Omit<BaseAppCommandOptions<C, I>, 'description'> {
+export interface ContextMessageCommandOptions<
+  C extends CommandContextsInput = CommandContextsInput, I extends IntegrationTypesInput = IntegrationTypesInput,
+> extends Omit<BaseAppCommandOptions<C, I>, 'description'> {
   commandType: 'ContextMessage';
-  /** The Description of the Command */
   description?: string;
   execute: (client: RegisteredClient, interaction: MessageContextMenuCommandInteraction<AppCommandCacheType<C, I>>) => unknown;
 }
 
-export interface ContextUserCommandOptions<C extends CommandContextsInput = CommandContextsInput, I extends IntegrationTypesInput = IntegrationTypesInput> extends Omit<BaseAppCommandOptions<C, I>, 'description'> {
+export interface ContextUserCommandOptions<
+  C extends CommandContextsInput = CommandContextsInput, I extends IntegrationTypesInput = IntegrationTypesInput,
+> extends Omit<BaseAppCommandOptions<C, I>, 'description'> {
   commandType: 'ContextUser';
-  /** The Description of the Command */
   description?: string;
   execute: (client: RegisteredClient, interaction: UserContextMenuCommandInteraction<AppCommandCacheType<C, I>>) => unknown;
 }

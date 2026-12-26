@@ -1,5 +1,5 @@
+import { emitClientError, replyWithError, passesCooldown, passesGuildCheck, passesMiddleware, trackCollectors, wasCollected } from '../utils';
 import { ComponentEvents, ComponentIdleOptions, ComponentInteraction, ComponentType, FrameworkComponent, RegisteredClient } from '../types';
-import { emitClientError, replyWithError, passesCooldown, passesGuildCheck, passesMiddleware } from '../utils';
 import { validateIdleOptions } from '../builders/components/Component';
 import { Interaction, RepliableInteraction } from 'discord.js';
 import { FrameworkClient } from '../core/FrameworkClient';
@@ -65,7 +65,10 @@ export default class ComponentsModule extends BaseModule<FrameworkComponent, Com
 
     const componentInteraction = interaction as ComponentInteraction;
     const result = this.match(type, componentInteraction.customId);
-    if (!result) return this.emitSafely('unknown', componentInteraction);
+    if (!result) {
+      this.handleExpired(componentInteraction);
+      return this.emitSafely('unknown', componentInteraction);
+    }
 
     const { component, match } = result;
     if (!(await passesGuildCheck(this.client, componentInteraction, component, component.guildOnly))) return;
@@ -86,6 +89,18 @@ export default class ComponentsModule extends BaseModule<FrameworkComponent, Com
       () => component.execute(this.client as RegisteredClient, componentInteraction as never, match),
       (error) => replyWithError(this.client, componentInteraction, error, component),
     );
+  }
+
+  /** Waits a moment first, as collectors get the interaction after this module does */
+  private handleExpired(interaction: ComponentInteraction) {
+    if (!this.client.hooks.onExpired) return;
+    trackCollectors();
+    setImmediate(() => {
+      if (wasCollected(interaction) || interaction.deferred || interaction.replied) return;
+      Promise.resolve()
+        .then(() => this.client.hooks.onExpired?.(interaction))
+        .catch(error => emitClientError(this.client, error));
+    });
   }
 
   private startIdleTimer(messageId: string, interaction: RepliableInteraction, idle: ComponentIdleOptions) {
@@ -113,6 +128,7 @@ function getComponentType(interaction: Interaction): ComponentType | null {
   if (interaction.isButton()) return 'Button';
   if (interaction.isAnySelectMenu()) return 'SelectMenu';
   if (interaction.isModalSubmit()) return 'ModalSubmit';
+  if (interaction.isMenuActionItem()) return 'MenuActionItem';
   return null;
 }
 

@@ -5,8 +5,8 @@ Security fixes are released for the latest major version only.
 
 | Version | Supported |
 | :---: | :---: |
-| 3.x | ✅ |
-| < 3.0 | ❌ |
+| 4.x | ✅ |
+| < 4.0 | ❌ |
 
 
 ## Reporting a Vulnerability

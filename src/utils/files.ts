@@ -22,9 +22,16 @@ export async function listFiles(dir: string): Promise<string[]> {
     .sort();
 }
 
+const imported = new Set<string>();
 let importCounter = 0;
-export function importFresh(filepath: string) {
-  return import(`${pathToFileURL(filepath).href}?update=${Date.now()}-${importCounter++}`);
+export function importModule(filepath: string, fresh: boolean) {
+  const { href } = pathToFileURL(filepath);
+  // The first import has no query, so files that import this one share its state
+  if (!fresh && !imported.has(href)) {
+    imported.add(href);
+    return import(href);
+  }
+  return import(`${href}?update=${Date.now()}-${importCounter++}`);
 }
 
 export function clearRequireCache(filepath: string) {

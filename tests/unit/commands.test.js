@@ -1,5 +1,6 @@
 import { createRoot, createClient, fakeInteraction, fakeMessage, tick } from './helpers.js';
 import { describe, it, before, after, beforeEach } from 'node:test';
+import { Collection, PermissionsBitField } from 'discord.js';
 import assert from 'node:assert/strict';
 
 describe('commands', () => {
@@ -124,5 +125,88 @@ describe('message command aliases', () => {
 
     assert.equal(client.aliases.get('x'), 'Message:first');
     assert.ok(debug.includes('[Framework] Skipped the alias "x" of "Message:second", as "Message:first" already uses it'));
+  });
+});
+
+
+describe('message command permissions', () => {
+  let root;
+  before(() => {
+    root = createRoot('permissions');
+    root.write('commands/kick.js', `export default framework.MessageCommand({
+      name: 'kick', description: 'd', memberPermissions: ['KickMembers'], clientPermissions: ['KickMembers'], execute: () => calls.push('kick'),
+    });`);
+  });
+  after(() => root.cleanup());
+  beforeEach(() => { globalThis.calls = []; });
+
+  const kick = async (memberPermissions, clientPermissions, hooks) => {
+    const client = createClient(root.rootDir, { hooks });
+    await client.init();
+    const replies = [];
+    const member = (permissions) => ({ displayName: 'Guard', permissionsIn: () => new PermissionsBitField(permissions) });
+    client.emit('messageCreate', fakeMessage('!kick', {
+      inGuild: () => true,
+      channel: {},
+      guild: { members: { fetch: async () => member(memberPermissions), fetchMe: async () => member(clientPermissions) } },
+      reply: async ({ content }) => { replies.push(content); return { delete: async () => {} }; },
+    }));
+    await tick();
+    return replies;
+  };
+
+  it('runs the command only when both the user and the bot have the permissions', async () => {
+    assert.deepEqual(await kick(['KickMembers'], ['KickMembers']), []);
+    assert.deepEqual(calls, ['kick']);
+
+    assert.deepEqual(await kick([], ['KickMembers']), ["You don't have the required permission(s) to use this command."]);
+    assert.deepEqual(await kick(['KickMembers'], []), ['Guard requires `Kick Members` permission(s) to run this command.']);
+    assert.deepEqual(calls, ['kick']);
+  });
+
+  it('lets hooks replace the replies', async () => {
+    const missing = [];
+    const hooks = {
+      onMemberPermissions: (message, command, permissions) => missing.push(['member', ...permissions]),
+      onClientPermissions: (message, command, permissions) => missing.push(['client', ...permissions]),
+    };
+    assert.deepEqual([...await kick([], [], hooks), ...await kick(['KickMembers'], [], hooks)], []);
+    assert.deepEqual(missing, [['member', 'KickMembers'], ['client', 'KickMembers']]);
+    assert.deepEqual(calls, []);
+  });
+});
+
+
+describe('context menu commands', () => {
+  let root;
+  before(() => {
+    root = createRoot('context');
+    root.write('commands/avatar.js', `export default framework.ContextCommand({ name: 'Avatar', commandType: 'ContextUser', nsfw: true, execute: () => calls.push('user') });`);
+    root.write('commands/quote.js', `export default framework.ContextCommand({ name: 'Avatar', commandType: 'ContextMessage', execute: () => calls.push('message') });`);
+    root.write('commands/guild.js', `export default framework.SlashCommand({ name: 'guild', description: 'd', commandScope: 'guild', execute() {} });`);
+    root.write('commands/text.js', `export default framework.MessageCommand({ name: 'text', description: 'd', execute() {} });`);
+  });
+  after(() => root.cleanup());
+  beforeEach(() => { globalThis.calls = []; });
+
+  it('runs the one for the kind of menu, even when they share a name', async () => {
+    const client = createClient(root.rootDir);
+    await client.init();
+    for (const isUser of [true, false]) {
+      client.emit('interactionCreate', fakeInteraction('context', {
+        commandName: 'Avatar', isContextMenuCommand: () => true, isUserContextMenuCommand: () => isUser, isMessageContextMenuCommand: () => !isUser,
+      }));
+      await tick();
+    }
+    assert.deepEqual(calls, ['user', 'message']);
+  });
+
+  it('publishes them globally, without message commands and the ones only for guilds', async () => {
+    const client = createClient(root.rootDir);
+    await client.init();
+    let published;
+    client.application = { commands: { set: async (data) => { published = data; return new Collection(data.map((command, i) => [i, command])); } } };
+    await client.commandsModule.publishGlobal();
+    assert.deepEqual(published.map(({ name, type, nsfw }) => [name, type, nsfw]), [['Avatar', 2, true], ['Avatar', 3, false]]);
   });
 });

@@ -1,5 +1,5 @@
-import { FrameworkClient } from './framework';
 import { GatewayIntentBits } from 'discord.js';
+import { FrameworkClient } from './framework';
 
 
 const client = new FrameworkClient({

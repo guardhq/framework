@@ -32,8 +32,9 @@ export function BaseCommand<T extends BaseCommandOptions>(options: T) {
   });
 }
 
-export function validateAppCommandOptions(options: { commandScope?: unknown; commandContexts?: unknown; integrationTypes?: unknown }) {
+export function validateAppCommandOptions(options: { commandScope?: unknown; commandContexts?: unknown; integrationTypes?: unknown; nsfw?: unknown }) {
   if (options.commandScope !== undefined) validateOneOf(options.commandScope, 'commandScope', CommandScopes);
   validateArray(options.commandContexts, 'commandContexts', { allowed: CommandContexts });
   validateArray(options.integrationTypes, 'integrationTypes', { allowed: IntegrationTypes });
+  validateType(options.nsfw, 'nsfw', 'boolean');
 }

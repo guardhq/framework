@@ -1,8 +1,8 @@
-import { Guild, GuildMember, Message, CacheType, ButtonInteraction, AnySelectMenuInteraction, ChatInputCommandInteraction } from 'discord.js';
 import {
-  SlashCommand, MessageCommand, ContextCommand, Component, Autocompleter, Extension, ExtensionMembers, FrameworkClient, Middleware, reply,
+  SlashCommand, MessageCommand, ContextCommand, Component, Autocompleter, Extension, ExtensionMembers, FrameworkClient, Middleware, reply, onEveryShard, createBot,
   CommandContextsInput, IntegrationTypesInput, SlashCommandOptions, SlashOptionsInput, CommandScope, AwaitMemberResponseOptions,
 } from '../../src';
+import { Guild, GuildMember, Message, CacheType, ButtonInteraction, AnySelectMenuInteraction, ChatInputCommandInteraction, MenuActionItemInteraction, MessageFlags } from 'discord.js';
 
 type Equals<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
 const assert = <T extends true>() => {};
@@ -87,6 +87,14 @@ Component({
     assert<Equals<typeof interaction, ButtonInteraction<'cached'> | AnySelectMenuInteraction<'cached'>>>();
   },
 });
+Component({
+  type: 'MenuActionItem', customId: /^more-/,
+  async execute(client, interaction) {
+    assert<Equals<typeof interaction, MenuActionItemInteraction<'cached'>>>();
+    const guild: Guild = interaction.guild;
+    await interaction.update({ content: interaction.customId });
+  },
+});
 // @ts-expect-error unknown component type
 Component({ type: 'Link', customId: 'x', execute() {} });
 
@@ -151,3 +159,17 @@ ModCommand({
 const scope: CommandScope = 'guild';
 const options: SlashOptionsInput = (builder) => builder.addSubcommand(sub => sub.setName('add').setDescription('d'));
 const awaitOptions: AwaitMemberResponseOptions = { time: 30_000, deleteMessage: true };
+
+
+async function shards(client: MyClient<true>) {
+  const sizes: number[] = await onEveryShard(client, (shard) => shard.guilds.cache.size);
+  const names: (string | undefined)[] = await onEveryShard(client, async (shard, { id }) => shard.guilds.cache.get(id)?.name, { id: '1' });
+  // @ts-expect-error the context must match
+  await onEveryShard(client, (shard, id: number) => id, 'text');
+  createBot({ client, token: 'x', shutdown: (reason) => reason.length });
+}
+
+SlashCommand({ name: 'adults', description: 'd', nsfw: true, execute() {} });
+reply(message, { components: [], flags: MessageFlags.IsComponentsV2 });
+// @ts-expect-error interactions are always answered ephemerally
+reply(message, { flags: MessageFlags.Ephemeral });

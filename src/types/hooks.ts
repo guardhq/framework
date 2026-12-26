@@ -1,6 +1,6 @@
 import { CommandInteraction, Message, PermissionsString, RepliableInteraction } from 'discord.js';
+import { ComponentInteraction, FrameworkComponent } from './components';
 import { FrameworkCommand, FrameworkMessageCommand } from './commands';
-import { FrameworkComponent } from './components';
 
 
 export type Middleware = (context: Message | RepliableInteraction, source: FrameworkCommand | FrameworkComponent) => Promise<boolean> | boolean;
@@ -16,6 +16,8 @@ export interface FrameworkHooks {
   onClientPermissions?: (context: Message | CommandInteraction, command: FrameworkCommand, missingPermissions: PermissionsString[]) => unknown;
   /** Replaces the default reply when a guild only command or component is used outside the bot's guilds */
   onGuildOnly?: (interaction: RepliableInteraction, source: FrameworkCommand | FrameworkComponent) => unknown;
+  /** Called when no component matches an interaction and no collector takes it, e.g. to say that the message expired. Nothing replies by default */
+  onExpired?: (interaction: ComponentInteraction) => unknown;
   /** Replaces the default reply when a command or component throws. The module still emits `error` */
   onError?: (context: Message | RepliableInteraction, error: unknown, source: FrameworkCommand | FrameworkComponent) => unknown;
 }

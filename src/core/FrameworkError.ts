@@ -1,24 +1,34 @@
 import { inspect } from 'node:util';
 
 
+const list = (values: readonly unknown[], separator = ' | ') => values.map(value => `"${value}"`).join(separator);
+
 const messages = {
   NoOptions: () => `No options object was provided.`,
-  InvalidOption: (...names: string[]) => `No ${names.map(name => `"${name}"`).join(' or ')} option was provided.`,
+  InvalidOption: (...names: string[]) => `No ${list(names, ' or ')} option was provided.`,
   InvalidType: (name: string, expected: string, actual: string) => `Expected "${name}" to be of type "${expected}", but got "${actual}".`,
-  InvalidValue: (name: string, expected: readonly unknown[]) => `Expected "${name}" to be any one of the listed values: ${expected.map(v => `"${v}"`).join(' | ')}`,
-  InvalidValues: (name: string, expected: readonly unknown[]) => `Expected "${name}" to contain only the listed values: ${expected.map(v => `"${v}"`).join(' | ')}`,
+  InvalidValue: (name: string, expected: readonly unknown[]) => `Expected "${name}" to be any one of the listed values: ${list(expected)}`,
+  InvalidValues: (name: string, expected: readonly unknown[]) => `Expected "${name}" to contain only the listed values: ${list(expected)}`,
   InvalidDirectory: (name: string, dir: string) => `The "${name}" directory "${dir}" does not exist.`,
   UnknownComponent: (type: string, id: string) => `Encountered an error as there is no "${type}" loaded with the id "${id}".`,
-  UnknownSubcommand: (name: string, subcommands: readonly string[]) => `The "subcommands" handler "${name}" doesn't match any of the command's subcommands${subcommands.length ? `: ${subcommands.map(s => `"${s}"`).join(' | ')}` : ', as it has none'}.`,
+  UnknownSubcommand: (name: string, subcommands: readonly string[]) =>
+    `The "subcommands" handler "${name}" doesn't match any of the command's subcommands${subcommands.length ? `: ${list(subcommands)}` : ', as it has none'}.`,
   InvalidComponent: (type: string, filepath: string) => `Expected "${filepath}" to export a "${type}", but it doesn't export one.`,
-  ComponentTypeMismatch: (expected: string, actual: string, filepath: string) => `Expected "${filepath}" to export a "${expected}", but it exports a "${actual}". Move it to the ${actual}s directory.`,
-  ComponentLoadError: (type: string, error: unknown, filepath?: string) => `Encountered an error while loading the "${type}"${filepath ? ` from "${filepath}"` : ''}: \n${inspect(error)}`,
+  ComponentTypeMismatch: (expected: string, actual: string, filepath: string) =>
+    `Expected "${filepath}" to export a "${expected}", but it exports a "${actual}". Move it to the ${actual}s directory.`,
+  ComponentLoadError: (type: string, error: unknown, filepath?: string) =>
+    `Encountered an error while loading the "${type}"${filepath ? ` from "${filepath}"` : ''}: \n${inspect(error)}`,
   ComponentAlreadyLoaded: (type: string, id: string) => `Encountered an error as a "${type}" with the id "${id}" is already loaded.`,
-  ShardReload: (type: string, id: string, failures: string[], total: number) => `Failed to reload the "${type}" "${id}" on ${failures.length}/${total} shard(s): \n${[...new Set(failures)].join('\n')}`,
-  AppCommandRegister: (error: unknown, guildIds?: string[]) => `Encountered an error while registering commands${guildIds?.length ? ` to guild(s) ${guildIds.map(id => `"${id}"`).join(', ')}` : ''}: \n${inspect(error)}`,
+  ShardReload: (type: string, id: string, failures: string[], total: number) =>
+    `Failed to reload the "${type}" "${id}" on ${failures.length}/${total} shard(s): \n${[...new Set(failures)].join('\n')}`,
+  ShardTimeout: (ms: number) => `Some shards didn't answer within ${ms / 1000} seconds.`,
+  AppCommandRegister: (error: unknown, guildIds?: string[]) =>
+    `Encountered an error while registering commands${guildIds?.length ? ` to guild(s) ${list(guildIds, ', ')}` : ''}: \n${inspect(error)}`,
   ClientNotReady: (action: string) => `Cannot ${action} before the client is ready.`,
-  ExtensionConflict: (structure: string, key: string) => `Cannot extend "${structure}" with "${key}" as it already exists. Pass \`{ override: true }\` to replace it.`,
-  ExtensionDefault: (structure: string, key: string) => `The default value of "${structure}.${key}" must be a primitive, as objects would be shared by every instance. Use a getter instead.`,
+  ExtensionConflict: (structure: string, key: string) =>
+    `Cannot extend "${structure}" with "${key}" as it already exists. Pass \`{ override: true }\` to replace it.`,
+  ExtensionDefault: (structure: string, key: string) =>
+    `The default value of "${structure}.${key}" must be a primitive, as objects would be shared by every instance. Use a getter instead.`,
 } satisfies Record<string, (...values: never[]) => string>;
 
 

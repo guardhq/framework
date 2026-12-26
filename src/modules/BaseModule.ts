@@ -1,4 +1,4 @@
-import { listFiles, importFresh, clearRequireCache, emitClientError, emitDebug, isModuleFile, kindOf, ComponentKind, COMPONENT_EXPORTS } from '../utils';
+import { listFiles, importModule, clearRequireCache, emitClientError, emitDebug, isModuleFile, kindOf, ComponentKind, COMPONENT_EXPORTS } from '../utils';
 import { FrameworkClient } from '../core/FrameworkClient';
 import { FrameworkError } from '../core/FrameworkError';
 import { existsSync, watch, FSWatcher } from 'node:fs';
@@ -20,7 +20,9 @@ type SkipReason = 'disabled' | 'missing';
 type HandlerPayload<Events> = Events extends { execute: [infer Payload] } ? Payload : never;
 
 
-export default abstract class BaseModule<T extends LoadableComponent, Events extends Record<keyof Events, unknown[]> = Record<never, never>> extends EventEmitter<Events> {
+export default abstract class BaseModule<
+  T extends LoadableComponent, Events extends Record<keyof Events, unknown[]> = Record<never, never>,
+> extends EventEmitter<Events> {
   protected client: FrameworkClient<true>;
   private watcher?: FSWatcher;
   private pendingChanges = new Map<string, NodeJS.Timeout>();
@@ -162,7 +164,7 @@ export default abstract class BaseModule<T extends LoadableComponent, Events ext
   private async loadFile(file: string, reload: boolean): Promise<SkipReason | null> {
     const filepath = path.resolve(file);
     if (reload) clearRequireCache(filepath);
-    const component = await this.importComponent(filepath);
+    const component = await this.importComponent(filepath, reload);
     if (!component) return 'missing';
     if (component.disabled) return 'disabled';
 
@@ -175,8 +177,8 @@ export default abstract class BaseModule<T extends LoadableComponent, Events ext
     return null;
   }
 
-  private async importComponent(filepath: string): Promise<T | null> {
-    const exports = await importFresh(filepath);
+  private async importComponent(filepath: string, reload: boolean): Promise<T | null> {
+    const exports = await importModule(filepath, reload);
     const candidates = [exports?.[COMPONENT_EXPORTS[this.label]], exports?.default?.default, exports?.default];
     const component = candidates.find(value => kindOf(value) === this.label);
     if (component) return component as T;

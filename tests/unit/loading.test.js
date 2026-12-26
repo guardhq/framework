@@ -85,6 +85,42 @@ describe('loading components', () => {
     assert.deepEqual(calls, ['custom']);
   });
 
+  it('loads a file once, so the files importing it share its state until it is reloaded', async () => {
+    const file = root.write('commands/counter.js', `
+      export const counter = { value: 0 };
+      export default framework.SlashCommand({ name: 'counter', description: 'd', execute: () => counter.value++ });
+    `);
+    const reader = root.write('listeners/reader.js', `
+      import { counter } from '../commands/counter.js';
+      export default framework.Listener({ name: 'read', execute: () => calls.push(counter.value) });
+    `);
+    const client = createClient(root.rootDir);
+    await client.init();
+    const command = client.commands.get('Slash:counter');
+    command.execute();
+    client.emit('read');
+    await tick();
+    assert.deepEqual(calls, [1]);
+
+    await client.commandsModule.reload('Slash:counter');
+    assert.notEqual(client.commands.get('Slash:counter'), command);
+    fs.rmSync(file);
+    fs.rmSync(reader);
+  });
+
+  it('runs several listeners for the same event when they have ids', async () => {
+    const files = ['one', 'two'].map(id => root.write(`listeners/${id}.js`, `export default framework.Listener({ name: 'custom', id: '${id}', execute: () => calls.push('${id}') });`));
+    const client = createClient(root.rootDir);
+    await client.init();
+    client.emit('custom');
+    await tick();
+    assert.deepEqual(calls.sort(), ['custom', 'one', 'two']);
+
+    client.listenersModule.unload('Client:custom:one');
+    assert.equal(client.listenerCount('custom'), 2);
+    files.forEach(file => fs.rmSync(file));
+  });
+
   it('keeps commands working when module event listeners throw', async () => {
     const client = createClient(root.rootDir);
     await client.init();

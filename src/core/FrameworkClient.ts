@@ -1,21 +1,22 @@
-import { CooldownStore, FrameworkAutocompleter, FrameworkClientOptions, FrameworkCommand, FrameworkComponent, FrameworkHooks, FrameworkListener, Middleware, RegisterCommandsOptions } from '../types';
+import {
+  CooldownStore, FrameworkAutocompleter, FrameworkClientOptions, FrameworkCommand, FrameworkComponent, FrameworkHooks, FrameworkListener, Middleware,
+  RegisterCommandsOptions,
+} from '../types';
 import { emitClientError, emitDebug, listFiles, validateArray, validateOptions, validateRequired, validateType } from '../utils';
 import { ClientEvents, Collection, Client as DiscordClient } from 'discord.js';
 import { FrameworkError, FrameworkTypeError } from './FrameworkError';
-import { MemoryCooldownStore } from './MemoryCooldownStore';
 import AutocompletersModule from '../modules/AutocompletersModule';
+import { MemoryCooldownStore } from './MemoryCooldownStore';
 import ComponentsModule from '../modules/ComponentsModule';
 import ListenersModule from '../modules/ListenersModule';
 import CommandsModule from '../modules/CommandsModule';
+import { getBroadcaster } from '../runtime/shards';
 import { pathToFileURL } from 'node:url';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 
 export type ModuleName = 'commands' | 'listeners' | 'autocompleters' | 'components';
-type ShardBroadcaster = {
-  broadcastEval<Result, Context>(script: (client: FrameworkClient, context: Context) => Promise<Result>, options: { context: Context }): Promise<Result[]>;
-};
 
 const reloadOnShard = (client: FrameworkClient, context: { module: ModuleName; id: string }): Promise<string | null> => (
   Promise.resolve()
@@ -111,8 +112,7 @@ export class FrameworkClient<Ready extends boolean = boolean> extends DiscordCli
   }
 
   public async broadcastReload(module: ModuleName, id: string) {
-    const cluster = Reflect.get(this, 'cluster') as ShardBroadcaster | undefined;
-    const broadcaster = cluster ?? (this.shard as ShardBroadcaster | null);
+    const broadcaster = getBroadcaster(this);
     if (!broadcaster) return this[`${module}Module`].reload(id);
 
     const results = await broadcaster.broadcastEval(reloadOnShard, { context: { module, id } });
@@ -149,6 +149,7 @@ export class FrameworkClient<Ready extends boolean = boolean> extends DiscordCli
       if (interaction.isAnySelectMenu()) this.emit('selectMenuInteraction', interaction);
       else if (interaction.isModalSubmit()) this.emit('modalSubmitInteraction', interaction);
       else if (interaction.isButton()) this.emit('buttonInteraction', interaction);
+      else if (interaction.isMenuActionItem()) this.emit('menuActionItemInteraction', interaction);
     });
   }
 }
@@ -177,7 +178,7 @@ function validateClientOptions(options: FrameworkClientOptions) {
   validateType(options.watch, 'watch', 'boolean');
   validateType(options.hooks, 'hooks', 'object');
   validateArray(options.hooks?.middleware, 'hooks.middleware', { type: 'function' });
-  for (const key of ['onCooldown', 'onMemberPermissions', 'onClientPermissions', 'onGuildOnly', 'onError'] as const) {
+  for (const key of ['onCooldown', 'onMemberPermissions', 'onClientPermissions', 'onGuildOnly', 'onExpired', 'onError'] as const) {
     validateType(options.hooks?.[key], `hooks.${key}`, 'function');
   }
 

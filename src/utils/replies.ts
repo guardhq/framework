@@ -5,12 +5,18 @@ import { MAX_TIMEOUT } from './validation';
 import { emitClientError } from './emit';
 
 
-export function reply(context: Message | RepliableInteraction, content: string | BaseMessageOptions): Promise<unknown> {
-  const options = typeof content === 'string' ? { content } : content;
+export interface ReplyOptions extends BaseMessageOptions {
+  /** Set this to send the newer components, like containers and text displays */
+  flags?: MessageFlags.IsComponentsV2;
+}
+
+/** Replies to a message, or ephemerally to an interaction */
+export function reply(context: Message | RepliableInteraction, content: string | ReplyOptions): Promise<unknown> {
+  const options: ReplyOptions = typeof content === 'string' ? { content } : content;
   if (!('isRepliable' in context)) return context.reply(options);
   if (context.deferred && !context.replied && context.isCommand()) return context.editReply(options);
 
-  const ephemeral = { ...options, flags: MessageFlags.Ephemeral } as const;
+  const ephemeral = { ...options, flags: MessageFlags.Ephemeral | (options.flags ?? 0) };
   return context.replied || context.deferred ? context.followUp(ephemeral) : context.reply(ephemeral);
 }
 
@@ -20,7 +26,9 @@ export function replyTemporarily(message: Message, content: string, ms: number) 
   }).catch(() => null);
 }
 
-export async function replyWithError(client: FrameworkClient<true>, context: Message | RepliableInteraction, error: unknown, source: FrameworkCommand | FrameworkComponent) {
+export async function replyWithError(
+  client: FrameworkClient<true>, context: Message | RepliableInteraction, error: unknown, source: FrameworkCommand | FrameworkComponent,
+) {
   try {
     if (client.hooks.onError) return await client.hooks.onError(context, error, source);
     if (!('isRepliable' in context) || !context.isRepliable()) return;
