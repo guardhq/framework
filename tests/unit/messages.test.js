@@ -8,11 +8,16 @@ import assert from 'node:assert/strict';
 describe('messages', () => {
   let root;
   let client;
+  let alive;
   before(() => {
+    alive = setInterval(() => {}, 1_000); // discord.js's timers don't keep Node 22 running
     root = createRoot('messages');
     client = createClient(root.rootDir, { prefix: '?', developers: ['200'] });
   });
-  after(() => root.cleanup());
+  after(() => {
+    clearInterval(alive);
+    root.cleanup();
+  });
 
   const createMessage = (authorId, overrides = {}) => Object.create(Message.prototype, Object.getOwnPropertyDescriptors({
     client, id: '1', channelId: '5', guildId: null, content: 'hi', author: { id: authorId }, channel: { id: '5', client }, ...overrides,
