@@ -1,7 +1,7 @@
 import { Collection, InteractionCollectorOptions, MessageCollectorOptions, ModalSubmitInteraction } from 'discord.js';
-import type { MessageExtension } from '../extensions/Message';
 import type AutocompletersModule from '../modules/AutocompletersModule';
 import type ComponentsModule from '../modules/ComponentsModule';
+import type { MessageExtension } from '../extensions/Message';
 import type ListenersModule from '../modules/ListenersModule';
 import type CommandsModule from '../modules/CommandsModule';
 import { FrameworkAutocompleter } from './autocompleters';
@@ -22,6 +22,7 @@ declare module 'discord.js' {
   interface ClientEvents {
     buttonInteraction: [interaction: ButtonInteraction];
     selectMenuInteraction: [interaction: AnySelectMenuInteraction];
+    menuActionItemInteraction: [interaction: MenuActionItemInteraction];
     modalSubmitInteraction: [interaction: ModalSubmitInteraction];
   }
   interface Client {

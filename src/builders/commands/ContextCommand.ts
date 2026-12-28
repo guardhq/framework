@@ -4,7 +4,9 @@ import { BaseCommand, validateAppCommandOptions } from './BaseCommand';
 
 
 const ContextCommandTypes = ['ContextMessage', 'ContextUser'] as const;
-export function ContextCommand<const C extends CommandContextsInput = undefined, const I extends IntegrationTypesInput = undefined>(options: ContextCommandOptions<C, I>) {
+export function ContextCommand<const C extends CommandContextsInput = undefined, const I extends IntegrationTypesInput = undefined>(
+  options: ContextCommandOptions<C, I>,
+) {
   validateOptions(options);
   validateRequired(options.commandType, 'commandType');
   validateOneOf(options.commandType, 'commandType', ContextCommandTypes);

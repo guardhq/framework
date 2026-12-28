@@ -2,8 +2,8 @@ import {
   resolveCommandContexts, resolveIntegrationTypes, createPrefixRegex, resolvePermissions, formatPermissions, emitClientError, emitDebug, requiresCachedGuild,
   replyWithError, passesMiddleware, passesCooldown, passesGuildCheck, replyTemporarily, parseArgs, getSubcommandName, getSubcommandHandler, getTopFolder, reply,
 } from '../utils';
-import { FrameworkCommand, FrameworkAppCommand, CommandEvents, RegisteredClient } from '../types';
 import { ApplicationCommandType, ChatInputCommandInteraction, Collection, ContextMenuCommandInteraction, Interaction, Message } from 'discord.js';
+import { FrameworkCommand, FrameworkAppCommand, CommandEvents, RegisteredClient } from '../types';
 import { FrameworkClient } from '../core/FrameworkClient';
 import { FrameworkError } from '../core/FrameworkError';
 import BaseModule from './BaseModule';
@@ -207,6 +207,7 @@ export default class CommandsModule extends BaseModule<FrameworkCommand, Command
   private getCommandData(command: FrameworkAppCommand) {
     const base = {
       name: command.name,
+      nsfw: command.nsfw ?? false,
       defaultMemberPermissions: command.memberPermissions ?? null,
       contexts: resolveCommandContexts(command.commandContexts),
       integrationTypes: resolveIntegrationTypes(command.integrationTypes),

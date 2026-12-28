@@ -1,4 +1,4 @@
-import { SlashCommand, MessageCommand, ContextCommand, Autocompleter, Listener, FrameworkError } from '../../build/index.js';
+import { SlashCommand, MessageCommand, ContextCommand, Autocompleter, Listener, Extension, FrameworkError } from '../../build/index.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -71,6 +71,13 @@ describe('builders', () => {
     assert.throws(() => SlashCommand({ name: 'p', description: 'd', subcommands: {} }), (error) => error.code === 'InvalidOption' && error.message === 'No "execute" option was provided.');
     const proto = (builder) => builder.addSubcommand(sub => sub.setName('constructor').setDescription('d'));
     assert.throws(() => SlashCommand({ name: 'p', description: 'd', options: proto, subcommands: {} }), (error) => error.message.includes('"subcommands.constructor" or "execute"'));
+  });
+
+  it('rejects wrong option types', () => {
+    const base = { name: 'p', description: 'd', execute() {} };
+    for (const options of [{ memberPermissions: 'Fly' }, { nsfw: 'yes' }]) assert.throws(() => SlashCommand({ ...base, ...options }), (error) => error.code === 'InvalidType');
+    assert.throws(() => Listener({ name: 'x', id: 1, execute() {} }), (error) => error.code === 'InvalidType');
+    assert.throws(() => Extension(undefined, {}), (error) => error.code === 'InvalidType');
   });
 
   it('defaults quotedArgs to false, and validates it', () => {

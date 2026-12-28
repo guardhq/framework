@@ -1,5 +1,25 @@
 # Changelog
 
+## 4.0.0
+Version 4.0.0 adds sharding, bot modules, and overflow menus. Your code from 3.0.0 keeps working once `discord.js` is updated.
+
+### Changed
+- **`discord.js` 14.29 or newer is now required**, for overflow menus.
+
+### Added
+- **Process sharding:** `createShards()` runs your entry file once per shard, restarts shards that crash, stops them together, and can keep one health file for all of them. With `shards`, you can spread them over several machines. New `shardId`, `shardOf()`, `shardHealthFile()`, and `onEveryShard()`, which runs a function on every shard.
+- **`createBot()`:** Starts a client and shuts it down cleanly on signals, crashes, and close codes that a reconnect can't fix.
+- **Bot modules:** Split a big bot into `BotModule` classes with `setup`, `onReady` and `onShutdown` steps. `ModuleStore` runs them in order, and `DiscordStore` passes them Discord's events.
+- **Overflow menus:** Components can have the type `MenuActionItem`, which runs when someone picks an item in an overflow menu. There is also a `menuActionItemInteraction` event.
+- **Expired components:** `hooks.onExpired` runs when no component matches an interaction and no collector takes it.
+- **Several listeners per event:** Give each `Listener` its own `id` to listen for the same event in more than one file.
+- **Age-restricted commands:** Slash and context menu commands have an `nsfw` option.
+- **Newer components in `reply()`:** Pass `flags: MessageFlags.IsComponentsV2` to send containers and text displays.
+
+### Fixed
+- In ES modules, a component file that another file imported was loaded twice, so they didn't share variables like a `Map`.
+
+
 ## 3.0.0
 Version 3.0.0 adds components, subcommand handlers, extensions, watch mode, and sharding support. Hooks are now set in the constructor, interaction types follow your command options, and errors in your code don't crash the bot anymore.
 

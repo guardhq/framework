@@ -1,7 +1,9 @@
+import { createBot, createShards, FrameworkError, MemoryCooldownStore, onEveryShard, shardHealthFile, shardId, shardOf } from '../../build/index.js';
 import { createRoot, createClient, fakeMessage, sleep, tick } from './helpers.js';
-import { FrameworkError, MemoryCooldownStore } from '../../build/index.js';
 import { describe, it, before, after, beforeEach } from 'node:test';
+import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 
 const fakeShardUtil = (clients) => ({
   broadcastEval: (script, { context }) => Promise.all(clients.map(c => new Function(`return (${script})`)()(c, JSON.parse(JSON.stringify(context))))),
@@ -101,5 +103,110 @@ describe('sharding', () => {
     assert.equal(store.acquire('Slash:daily', '200', month), null);
     await sleep(20);
     assert.ok(store.acquire('Slash:daily', '200', month) > Date.now());
+  });
+});
+
+describe('running shards', () => {
+  const BOT = path.resolve(import.meta.dirname, '../fixtures/sharded-bot.js');
+
+  function startBot(t, env = {}) {
+    const bot = spawn(process.execPath, [BOT], { env: { ...process.env, ...env } });
+    t.after(() => bot.kill('SIGKILL'));
+    let output = '';
+    const waiting = new Set();
+    for (const stream of [bot.stdout, bot.stderr]) {
+      stream.on('data', (data) => {
+        output += data;
+        waiting.forEach(check => check());
+      });
+    }
+    const seen = (pattern) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`Never saw ${pattern} in:\n${output}`)), 15_000);
+      const check = () => {
+        const match = pattern.exec(output);
+        if (!match) return;
+        clearTimeout(timer);
+        waiting.delete(check);
+        resolve(match);
+      };
+      waiting.add(check);
+      check();
+    });
+    return { bot, seen, exit: new Promise(resolve => bot.once('exit', resolve)) };
+  }
+
+  it('starts every shard, reaches all of them, restarts a crashed one, and stops them together', async (t) => {
+    const { bot, seen, exit } = startBot(t);
+    await seen(/All 2 shard\(s\) are running/);
+    assert.equal((await seen(/counts 0 (.+)/))[1], '11,12');
+    const [, pid] = await seen(/up 1 (\d+)/);
+    process.kill(Number(pid), 'SIGKILL');
+    await seen(/Shard 1 stopped, restarting/);
+    await seen(new RegExp(`up 1 (?!${pid}\\b)\\d+`));
+    bot.kill('SIGTERM');
+    assert.equal(await exit, 0);
+    await seen(/bye 0/);
+    await seen(/bye 1/);
+  });
+
+  it('stops the shards when their manager is killed', async (t) => {
+    const { bot, seen } = startBot(t);
+    await seen(/All 2 shard/);
+    bot.kill('SIGKILL');
+    await seen(/bye 0 shard manager gone/);
+    await seen(/bye 1 shard manager gone/);
+  });
+
+  it("exits with an error when a shard can't start", async (t) => {
+    const { seen, exit } = startBot(t, { FAIL_SHARD: '1' });
+    assert.equal(await exit, 1);
+    await seen(/bye 0/);
+  });
+
+  it('stops on a close code that a reconnect cannot fix', async (t) => {
+    const { seen, exit } = startBot(t, { SINGLE: '1', CLOSE_CODE: '4004' });
+    await seen(/bye undefined gateway closed/);
+    assert.equal(await exit, 1);
+  });
+
+  it('stops on an uncaught exception', async (t) => {
+    const { seen, exit } = startBot(t, { SINGLE: '1', CRASH: '1' });
+    await seen(/bye undefined uncaught exception/);
+    assert.equal(await exit, 1);
+  });
+
+  it('starts only the shards meant for this machine', async (t) => {
+    const { seen } = startBot(t, { ONLY: '1' });
+    await seen(/All 1 shard\(s\) are running/);
+    assert.equal((await seen(/counts 1 (.+)/))[1], '12');
+  });
+
+  it('waits between shards that crashed together, as Discord limits logins', async (t) => {
+    const { seen } = startBot(t, { DELAY: '1500' });
+    const pids = [];
+    for (const id of [0, 1]) pids.push(Number((await seen(new RegExp(`up ${id} (\\d+)`)))[1]));
+    await seen(/All 2 shard/);
+    pids.forEach(pid => process.kill(pid, 'SIGKILL'));
+    const restarted = await Promise.all(pids.map((pid, id) => seen(new RegExp(`up ${id} (?!${pid}\\b)\\d+`)).then(() => Date.now())));
+    assert.ok(Math.abs(restarted[0] - restarted[1]) > 1000, `restarted ${restarted[0] - restarted[1]} ms apart`);
+  });
+
+  it('runs only here without shards', async () => {
+    assert.equal(shardId, undefined);
+    assert.equal(shardHealthFile('/tmp/health'), '/tmp/health');
+    assert.equal(shardHealthFile('/tmp/health', 0), '/tmp/health-shard-0');
+    assert.deepEqual(await onEveryShard({ shard: null, size: 2 }, (client, by) => client.size * by, 3), [6]);
+  });
+
+  it('finds the shard of a guild like Discord does', () => {
+    assert.equal(shardOf('197038439483310086', 1), 0);
+    assert.equal(shardOf('197038439483310086', 16), Number((197038439483310086n >> 22n) % 16n));
+    assert.equal(shardOf('not-a-guild', 4), 0);
+  });
+
+  it('rejects missing options', () => {
+    assert.throws(() => createShards({ token: 'x' }), (error) => error.code === 'InvalidOption');
+    assert.throws(() => createBot({ client: {} }), (error) => error.code === 'InvalidOption');
+    assert.throws(() => createShards({ token: 'x', file: 'x', shards: [0] }), (error) => error.code === 'InvalidType');
   });
 });

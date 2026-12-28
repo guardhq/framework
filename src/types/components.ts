@@ -1,14 +1,15 @@
-import { AnySelectMenuInteraction, ButtonInteraction, CacheType, ModalSubmitInteraction, RepliableInteraction } from 'discord.js';
+import { AnySelectMenuInteraction, ButtonInteraction, CacheType, MenuActionItemInteraction, ModalSubmitInteraction, RepliableInteraction } from 'discord.js';
 import { GuildOnlyCacheType } from './autocompleters';
 import { RegisteredClient } from './register';
 
 
-export const ComponentTypes = ['Button', 'SelectMenu', 'ModalSubmit'] as const;
+export const ComponentTypes = ['Button', 'SelectMenu', 'MenuActionItem', 'ModalSubmit'] as const;
 export type ComponentType = typeof ComponentTypes[number];
 
 export type ComponentInteractions<C extends CacheType = CacheType> = {
   Button: ButtonInteraction<C>;
   SelectMenu: AnySelectMenuInteraction<C>;
+  MenuActionItem: MenuActionItemInteraction<C>;
   ModalSubmit: ModalSubmitInteraction<C>;
 };
 export type ComponentInteraction = ComponentInteractions[ComponentType];
@@ -25,22 +26,19 @@ export interface ComponentIdleOptions {
 }
 
 export interface ComponentOptions<T extends ComponentType = ComponentType, G extends boolean = true> {
-  /** The Type(s) of interaction the Component handles */
+  /** The kind of interaction it handles, or a list of them */
   type: T | readonly T[];
-  /** The Custom Id to match. A string has to match exactly, a RegExp is tested against it */
+  /** The custom id to match. A string has to match exactly, a RegExp is tested against it */
   customId: string | RegExp;
   /** Whether to only handle interactions in guilds the bot is in (defaults to `true`) */
   guildOnly?: G;
-  /** The Cooldown of the Component (in MS). It is per user, and shared by every message the component is on */
+  /** How long (in ms) a user has to wait before using it again, on any message */
   cooldown?: number;
   /** Close the message after it has not been used for a while */
   idle?: ComponentIdleOptions;
-  /** Whether the Component is disabled */
+  /** Whether to skip loading it */
   disabled?: boolean;
-  /**
-   * Handles the execution of the Component
-   * @param match The RegExp match when `customId` is a RegExp, otherwise `null`
-   */
+  /** @param match The RegExp match when `customId` is a RegExp, otherwise `null` */
   execute: (
     client: RegisteredClient, interaction: ComponentInteractions<GuildOnlyCacheType<G>>[T], match: RegExpExecArray | null
   ) => unknown;
@@ -50,7 +48,6 @@ export interface FrameworkComponent<T extends ComponentType = ComponentType, G e
   id: string;
   name: string;
   filepath: string;
-  /** The Types of interaction the Component handles */
   types: readonly T[];
   disabled: boolean;
   guildOnly: G;

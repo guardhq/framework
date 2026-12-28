@@ -13,9 +13,9 @@ Closes #<!-- issue number, if applicable -->
 - [ ] Breaking change
 
 ## Checklist
-- [ ] `yarn typecheck`, `yarn lint` and `yarn test` pass.
+- [ ] `pnpm typecheck`, `pnpm lint` and `pnpm test` pass.
 - [ ] Added or updated tests where needed.
-- [ ] Tested with a bot using `yarn dev` if it changes how interactions are handled.
+- [ ] Tested with a bot using `pnpm dev` if it changes how interactions are handled.
 - [ ] Updated `README.md` and `CHANGELOG.md` where applicable.
 - [ ] Added a migration note for breaking changes.
 

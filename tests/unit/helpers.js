@@ -1,7 +1,7 @@
+import { FrameworkClient } from '../../build/index.js';
+import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
-import path from 'node:path';
-import { FrameworkClient } from '../../build/index.js';
 
 const FRAMEWORK = path.resolve(import.meta.dirname, '../../build/index.js');
 export const FRAMEWORK_CJS = path.resolve(import.meta.dirname, '../../build/index.cjs');
@@ -35,7 +35,7 @@ export function fakeInteraction(kind, overrides = {}) {
   return {
     replies, edits: [], user: { id: '200' }, replied: false, deferred: false, createdTimestamp: Date.now(),
     isCommand: is('slash'), isChatInputCommand: is('slash'), isContextMenuCommand: () => false, isAutocomplete: is('autocomplete'),
-    isButton: is('button'), isAnySelectMenu: is('select'), isModalSubmit: is('modal'),
+    isButton: is('button'), isAnySelectMenu: is('select'), isModalSubmit: is('modal'), isMenuActionItem: is('menuItem'),
     isRepliable: () => true, inCachedGuild: () => true, inGuild() { return this.inCachedGuild(); },
     reply: async (payload) => { replies.push(payload); }, followUp: async (payload) => { replies.push(payload); },
     async editReply(payload) { this.edits.push(payload); this.replied = true; },

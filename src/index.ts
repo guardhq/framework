@@ -10,7 +10,18 @@ export { Listener } from './builders/listeners/Listener';
 export { Extension } from './builders/extensions/Extension';
 export { FrameworkError, FrameworkTypeError } from './core/FrameworkError';
 export { reply } from './utils/replies';
+export type { ReplyOptions } from './utils/replies';
+export { ModuleStore } from './runtime/ModuleStore';
+export { BotModule } from './runtime/BotModule';
+export { DiscordStore } from './runtime/DiscordStore';
+export { createBot } from './runtime/createBot';
+export { createShards } from './runtime/createShards';
+export { onEveryShard, shardHealthFile, shardId, shardOf } from './runtime/shards';
 export type { FrameworkErrorName } from './core/FrameworkError';
+export type { ManagedModule, ModuleContext } from './runtime/BotModule';
+export type { CreateBotOptions } from './runtime/createBot';
+export type { CreateShardsOptions } from './runtime/createShards';
+export type { RunLogger } from './runtime/process';
 import './extensions/Message';
 
 

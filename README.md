@@ -13,7 +13,7 @@ $ npm install @guardhq/framework discord.js # via npm
 $ yarn add @guardhq/framework discord.js    # via yarn
 $ pnpm add @guardhq/framework discord.js    # via pnpm
 ```
-**Requirements:** Node.js 22.12 or newer and discord.js 14.22 or newer. <br/>
+**Requirements:** Node.js 22.12 or newer and discord.js 14.29 or newer. <br/>
 Previously published as [`@guardbot/framework`](https://www.npmjs.com/package/@guardbot/framework). Upgrading from 2.x? See the [changelog](./CHANGELOG.md#300).
 
 
@@ -134,7 +134,7 @@ import { Component } from '@guardhq/framework';
 import { MessageFlags } from 'discord.js';
 
 export default Component({
-  type: 'Button',  // or 'SelectMenu', 'ModalSubmit', or an array of types
+  type: 'Button',  // or 'SelectMenu', 'MenuActionItem', 'ModalSubmit', or an array of types
   customId: /^ticket-close:(\d+)$/,
 
   async execute(client, interaction, match) {
@@ -142,6 +142,7 @@ export default Component({
   },
 });
 ```
+`MenuActionItem` runs when someone picks an item in an overflow menu. <br/>
 Exact IDs are checked before regular expressions. Components only work in servers by default, so set `guildOnly: false` to use them in DMs. <br/>
 Like commands, components can have a `cooldown` and go through your middleware. Cooldowns are per user, and shared by every message the component is on.
 
@@ -169,6 +170,7 @@ export default Listener({
   },
 });
 ```
+To listen for the same event in several files, give each one an `id`, such as `id: 'logs'`.
 
 ### Autocompleters
 An autocompleter answers every slash command option with the same `name`. Use `commands` to limit it to certain commands.
@@ -232,6 +234,7 @@ const client = new FrameworkClient({
     onMemberPermissions: (message, command, missing) => { /* ... */ },
     onClientPermissions: (context, command, missing) => { /* ... */ },
     onGuildOnly: (interaction, source) => { /* ... */ },
+    onExpired: (interaction) => { /* ... */ },
     onError: (context, error, source) => { /* ... */ },
   },
 });
@@ -241,7 +244,8 @@ client.commandsModule.on('error', ({ command, error, duration }) => {
 });
 ```
 Before `execute` runs, commands and components go through middleware, then permission checks (commands only), then cooldowns. <br/>
-A middleware that stops an interaction should reply to it. `await reply(context, 'You are blacklisted.')` works for both messages and interactions, and replies to interactions ephemerally.
+`onExpired` runs for buttons, menus and modals that no component matches and no collector takes, such as those on old messages. <br/>
+A middleware that stops an interaction should reply to it. `await reply(context, 'You are blacklisted.')` works for both messages and interactions, and replies to interactions ephemerally. For newer components, like containers, add `flags: MessageFlags.IsComponentsV2`.
 
 The command, component, and autocompleter modules emit `execute`, `success`, `error`, and `unknown` events. The `success` and `error` events include a `duration`. <br/>
 The client's `debug` event logs what gets loaded, prefixed with `[Framework]`.
@@ -262,10 +266,59 @@ With `watch: true`, files reload as you save them. Changed application commands 
 Only use watch mode in development, since every reload keeps the old file in memory.
 
 
-## 🧱 Sharding
-Internal sharding (`shards: 'auto'`) needs no changes.
+## 🧩 Bot Modules
+Commands and listeners are enough for most bots. For bigger features with their own state, like tickets or levels, use a `BotModule`:
+```ts
+import { BotModule, DiscordStore, ModuleStore } from '@guardhq/framework';
 
-When using `ShardingManager` or `discord-hybrid-sharding`:
+class TicketsModule extends BotModule {
+  setup() {
+    this.on('channelDelete', (channel) => { /* ... */ });
+  }
+  async onShutdown() { /* ... */ }
+}
+
+const ctx = { client, gateway: new DiscordStore(client, console) }; // Add your own services, like a database
+const modules = new ModuleStore(console);
+modules.register(new TicketsModule(ctx, 'tickets'));
+
+await modules.setup();     // Before the bot logs in
+await modules.ready();     // Once it's connected
+await modules.shutdown();  // When it stops, in reverse order
+```
+A handler or step that throws is logged and doesn't stop the other modules. Only an error in `setup` is thrown, so the bot doesn't start half-ready.
+
+
+## 🧱 Sharding
+Internal sharding (`shards: 'auto'`) needs no changes. To give every shard its own process, use `createShards` in your entry file. It starts that same file once per shard, where `createBot` starts the bot:
+```ts
+import { createBot, createShards, shardId } from '@guardhq/framework';
+
+const token = process.env.DISCORD_TOKEN!;
+
+if (shardId === undefined) createShards({ token, file: import.meta.filename }); // or `__filename` in CommonJS
+else createBot({ token, client: new FrameworkClient({ /* ... */ }) });
+```
+A shard that crashes is restarted, waiting longer each time, and they all stop together. `count` sets how many to start, and by default Discord decides.
+
+Each shard only sees its own servers. Use `onEveryShard` to reach the others, and `shardOf(guildId, shardCount)` to find the shard of a server:
+```ts
+const counts = await onEveryShard(client, (shard) => shard.guilds.cache.size);
+const servers = counts.reduce((total, count) => total + count, 0);
+```
+The function is sent to the other processes as text, so it can only use its arguments. Pass values as the third argument.
+
+### Several Machines
+If a bot outgrows one machine, start it on each one with the same total `count` and different `shards`:
+```ts
+createShards({ token, file: import.meta.filename, count: 20, shards: [0, 1, 2, 3, 4] });
+```
+- Never run the same shard twice, or its servers get every reply twice.
+- Start the machines one after another, as Discord limits how quickly shards can log in.
+- `onEveryShard` and `client.broadcastReload` only reach the shards on the same machine.
+
+### Good to Know
+When using `createShards`, `ShardingManager` or `discord-hybrid-sharding`:
 - Commands are registered only by the process handling shard 0. Use `client.isPrimaryShard` for tasks that should run only once.
 - `client.broadcastReload('commands', 'Slash:ping')` reloads a component in every process.
 - Cooldowns are kept per process unless you pass a shared `cooldownStore`, such as one backed by Redis.
@@ -283,13 +336,20 @@ When using `ShardingManager` or `discord-hybrid-sharding`:
 ## 🚀 Production and Shutdown
 Set `rootDir` with `import.meta.dirname` or `__dirname` in your entry file, so the compiled build loads the compiled files. Keep `watch` off and listen for the client's `error` event.
 
-Call `client.destroy()` when shutting down. This also stops the framework's timers.
+`createBot` starts the client and handles the rest of the process. It calls `client.destroy()` and exits on `SIGINT`, `SIGTERM`, an uncaught exception, or a connection Discord won't accept, like one with a bad token. Unhandled rejections are only logged.
 ```ts
-process.on('SIGTERM', async () => {
-  await client.destroy();
-  process.exit(0);
+createBot({
+  client,
+  token: process.env.DISCORD_TOKEN!,
+  shutdown: async () => { // Replaces `client.destroy()`
+    await client.destroy();
+    await database.disconnect();
+  },
 });
 ```
+Without `createBot`, call `client.destroy()` yourself when shutting down. This also stops the framework's timers.
+
+For a Docker `HEALTHCHECK` with shards, have each shard write `shardHealthFile(file)` while it's healthy and pass `healthFile: file` to `createShards`. It touches `file` only while every shard is healthy.
 
 
 ## 📘 Options
@@ -307,6 +367,21 @@ process.on('SIGTERM', async () => {
 | `hooks` |  | Middleware and custom replies. |
 | `watch` | `false` | Reloads files when they change. |
 
+### createBot and createShards
+| Option | For | Default | Description |
+| :---: | :---: | :---: | --- |
+| `token` | Both | *required* | The bot token. |
+| `logger` | Both | `console` | Anything with `debug`, `log` and `error`, and optionally `flush`. |
+| `shutdownTimeoutMs` | Both | `10000` | How long a shutdown can take before it's forced. |
+| `client` | `createBot` | *required* | The client to start. |
+| `beforeStart` | `createBot` |  | Runs before the client starts. |
+| `shutdown` | `createBot` | `client.destroy()` | Runs when the process stops. |
+| `file` | `createShards` | *required* | The entry file to start for each shard. |
+| `count` | `createShards` | `'auto'` | How many shards the bot has in total. |
+| `shards` | `createShards` | All | Which shards to start on this machine. Needs a `count`. |
+| `healthFile` | `createShards` |  | A file to touch while every shard is healthy. |
+| `delayMs` | `createShards` | `5500` | The wait between shards, and before restarting one. |
+
 ### Commands
 | Option | Commands | Description |
 | :---: | :---: | --- |
@@ -318,9 +393,22 @@ process.on('SIGTERM', async () => {
 | `commandScope` | Slash, context | Registers it as both a guild and global command (`'default'`), or only `'guild'` or `'global'`. |
 | `commandContexts` | Slash, context | `'Guild'` (**default**), `'BotDM'`, and `'PrivateChannel'`. |
 | `integrationTypes` | Slash, context | `'GuildInstall'` (**default**) and `'UserInstall'`. |
+| `nsfw` | Slash, context | Only shows the command in age-restricted channels. |
+| `nameLocalizations`, `descriptionLocalizations` | Slash, context | The name and description in other languages. |
 | `options`, `autocomplete` | Slash | The command's options and a fallback autocomplete handler. |
 | `subcommands` | Slash | A handler for each subcommand. `execute` is optional when this is set. |
-| `aliases`, `contexts`, `devOnly`, `quotedArgs` | Message | `contexts` accepts `'Guild'` (**default**) and `'BotDM'`. |
+| `aliases`, `usage`, `devOnly`, `quotedArgs` | Message | Other names, a usage text for help commands, and the options shown above. |
+| `contexts` | Message | `'Guild'` (**default**) and `'BotDM'`. |
+
+### Components
+| Option | Default | Description |
+| :---: | :---: | --- |
+| `type` | *required* | `'Button'`, `'SelectMenu'`, `'MenuActionItem'`, `'ModalSubmit'`, or an array of them. |
+| `customId` | *required* | A string to match exactly, or a regular expression. |
+| `guildOnly` | `true` | Whether it only works in servers the bot is in. |
+| `cooldown` |  | Cooldown per user, in milliseconds. |
+| `idle` |  | `{ timeout, onIdle }`, to close messages nobody uses. |
+| `disabled` | `false` | Skips loading the component. |
 
 
 ## 🪴 Support

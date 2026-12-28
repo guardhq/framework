@@ -26,7 +26,7 @@ assignees: ''
 - Runs with: <!-- Node.js / tsx / ts-node / Bun / Other -->
 
 ## Setup
-- [ ] Sharded across processes (`ShardingManager` or discord-hybrid-sharding)
+- [ ] Sharded across processes (`createShards`, `ShardingManager` or discord-hybrid-sharding)
 - [ ] Watch mode (`watch: true`)
 - [ ] Custom `cooldownStore`
 - [ ] Hooks or middleware

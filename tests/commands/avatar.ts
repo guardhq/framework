@@ -1,5 +1,5 @@
-import { MessageFlags } from 'discord.js';
 import { ContextCommand } from '../framework';
+import { MessageFlags } from 'discord.js';
 
 export default ContextCommand({
   name: 'avatar',
